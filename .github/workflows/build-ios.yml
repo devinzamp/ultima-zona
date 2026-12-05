@@ -1,0 +1,49 @@
+name: Build iOS IPA (Última Zona)
+
+# O projeto Xcode (build/ios) é gerado NA VM, onde o editor Unity está
+# ativado, e commitado no repo. O runner NÃO usa Unity: só xcodebuild.
+# ATENÇÃO: se mudar um script .cs, cena ou ProjectSettings, regenere o
+# build/ios na VM (./retomar-build-ios.sh) e commite de novo — o runner
+# não recompila nada do Unity, ele só empacota o projeto commitado.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'build/ios/**'
+      - '.github/workflows/build-ios.yml'
+
+jobs:
+  build-ipa:
+    name: Unity iOS -> IPA sem assinatura
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # libiPhone-lib.a (196 MB) está no Git LFS; sem isso o runner
+          # recebe só o ponteiro e o link falha.
+          lfs: true
+
+      - name: Compilar .app sem assinatura e empacotar .ipa
+        run: |
+          set -euo pipefail
+          XCODEPROJ=$(find build/ios -maxdepth 2 -name "*.xcodeproj" | head -1)
+          echo "Projeto Xcode: $XCODEPROJ"
+          xcodebuild -project "$XCODEPROJ" -scheme Unity-iPhone \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+          APP=$(find build/derived -name "*.app" -path "*Release-iphoneos*" | head -1)
+          echo "App: $APP"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          cd build/ipa && zip -r ../UltimaZona.ipa Payload
+          ls -lh ../UltimaZona.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: UltimaZona-ipa
+          path: build/UltimaZona.ipa

@@ -1,0 +1,14 @@
+# Gerado pelo Unity / ambiente local — nunca commitar.
+Library/
+Temp/
+Logs/
+UserSettings/
+# Licença .ulf (machine-bound) e material de validação local.
+unity-license/
+validation/
+# Arquivos de projeto gerados pelo editor (não são do jogo).
+*.csproj
+*.sln
+*.userprefs
+# build/ios É commitado de propósito: o runner só roda xcodebuild.
+# Não ignorar build/.
