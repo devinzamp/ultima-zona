@@ -68,6 +68,18 @@ public class SafeZone : MonoBehaviour
         return d.sqrMagnitude <= Radius * Radius;
     }
 
+    // Debug/AutoTest: salta direto para a fase dada (parede/anel atualizados).
+    public void DebugSetPhase(int phase)
+    {
+        _phase = Mathf.Clamp(phase, 0, _phaseRadius.Length - 1);
+        Radius = _phaseRadius[_phase];
+        _shrinking = false;
+        _timer = _waitTime;
+        UpdateWall();
+        UpdateRing();
+        Debug.Log("[SafeZone] fase forçada: " + _phase + ", raio " + Radius);
+    }
+
     private void Update()
     {
         if (_game == null || _game.State != GameManager.MatchState.Playing) return;

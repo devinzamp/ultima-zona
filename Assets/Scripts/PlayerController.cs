@@ -13,6 +13,7 @@ public class PlayerController : MonoBehaviour
     private float _yaw;
     private float _pitch = 18f;
     private float _camDist = 7f;
+    private bool _aiming;
 
     // Entrada de toque (preenchida pelo UIManager).
     public Vector2 TouchMove;
@@ -20,6 +21,7 @@ public class PlayerController : MonoBehaviour
     public bool TouchFire;
     public bool TouchFireHeld;
     public bool TouchJump;
+    public bool TouchADS;
 
     private void Awake()
     {
@@ -64,6 +66,12 @@ public class PlayerController : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.R)) _fighter.Shooting.StartReload();
         if (Input.GetKeyDown(KeyCode.H)) TryHeal();
 
+        // Mira (ADS): botão direito do mouse ou botão MIRA no toque.
+        // Fecha o FOV, aproxima a câmera e reduz o espalhamento.
+        bool aiming = Input.GetMouseButton(1) || TouchADS;
+        _fighter.Aiming = aiming;
+        _aiming = aiming;
+
         _fighter.Move(wish, run, jump);
 
         // --- Atirar (mouse ou botão de toque) ---
@@ -74,7 +82,8 @@ public class PlayerController : MonoBehaviour
         {
             Vector3 origin = _cam.transform.position;
             Vector3 dir = _cam.transform.forward;
-            _fighter.Shooting.Fire(origin, dir, _fighter.Crouching ? 0.6f : 1.5f);
+            float spread = _aiming ? 0.5f : (_fighter.Crouching ? 0.6f : 1.5f);
+            _fighter.Shooting.Fire(origin, dir, spread);
         }
 
         // --- Câmera ---
@@ -99,13 +108,48 @@ public class PlayerController : MonoBehaviour
             AudioManager.Instance.Heal();
     }
 
+    // --- API de debug (AutoTest) ---
+    public void DebugMove(Vector2 v) { TouchMove = v; }
+    public void DebugFire(bool held) { TouchFireHeld = held; TouchFire = held; }
+    public void DebugJump() { TouchJump = true; }
+
+    // Aponta a câmera (yaw/pitch) para um ponto do mundo.
+    public void DebugAimAt(Vector3 worldPos)
+    {
+        Vector3 eye = transform.position + Vector3.up * 1.8f;
+        Vector3 d = worldPos - eye;
+        _yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+        float flat = Mathf.Sqrt(d.x * d.x + d.z * d.z);
+        _pitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat) * Mathf.Rad2Deg, -10f, 55f);
+    }
+
     private void UpdateCamera()
     {
         if (_cam == null) return;
+        // ADS: aproxima a câmera e fecha o FOV (suave).
+        float targetDist = _aiming ? 4.2f : 7f;
+        _camDist = Mathf.Lerp(_camDist, targetDist, Time.deltaTime * 10f);
+        float targetFov = _aiming ? 42f : 60f;
+        _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, targetFov, Time.deltaTime * 10f);
         Quaternion rot = Quaternion.Euler(_pitch, _yaw, 0f);
         Vector3 target = transform.position + Vector3.up * 1.8f;
         Vector3 pos = target - rot * Vector3.forward * _camDist;
-        pos.y = Mathf.Max(pos.y, 0.5f);
+        // Nunca abaixo do chão (+ margem): a câmera não entra no subsolo
+        // atrás de ladeiras ou quando o jogador está numa borda.
+        float ground = MapBuilder.GroundHeight(pos.x, pos.z);
+        pos.y = Mathf.Max(pos.y, ground + 0.6f);
+        _cam.transform.position = pos;
+        _cam.transform.LookAt(target);
+    }
+
+    // Queda: câmera persegue o avião enquanto o jogador está dentro dele
+    // (antes a câmera ficava parada na posição do lobby e o jogador nem
+    // aparecia na tela de queda).
+    public void UpdatePlaneCamera(Vector3 planePos, Vector3 planeForward)
+    {
+        if (_cam == null) return;
+        Vector3 target = transform.position + Vector3.up * 1.5f;
+        Vector3 pos = target - planeForward * 14f + Vector3.up * 5f;
         _cam.transform.position = pos;
         _cam.transform.LookAt(target);
     }

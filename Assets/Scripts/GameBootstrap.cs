@@ -40,6 +40,8 @@ public class GameBootstrap : MonoBehaviour
         BuildSystems();
         BuildFighters();
         _ui.BindPlayer(_player, _playerCtrl);
+        // Modo de teste: AutoTest se desliga sozinho sem -autotest.
+        gameObject.AddComponent<AutoTest>();
     }
 
     private void BuildCamera()
@@ -47,6 +49,9 @@ public class GameBootstrap : MonoBehaviour
         var camGo = new GameObject("Main Camera");
         camGo.tag = "MainCamera";
         var cam = camGo.AddComponent<Camera>();
+        // CORREÇÃO TELA ROSA: clear sólido (nunca Skybox — não há skybox
+        // material no projeto) e fundo azul-céu, nunca magenta.
+        cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0.53f, 0.81f, 0.98f);
         cam.farClipPlane = 800f;
         camGo.AddComponent<AudioListener>();
@@ -61,94 +66,22 @@ public class GameBootstrap : MonoBehaviour
         light.type = LightType.Directional;
         light.intensity = 1.1f;
         light.transform.rotation = Quaternion.Euler(50f, 30f, 0f);
-        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+        // Ambiente Trilight (sem skybox): céu/equador/chão fixos.
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.55f, 0.7f, 0.9f);
+        RenderSettings.ambientEquatorColor = new Color(0.4f, 0.45f, 0.4f);
+        RenderSettings.ambientGroundColor = new Color(0.25f, 0.3f, 0.2f);
+        RenderSettings.ambientIntensity = 1f;
+        RenderSettings.skybox = null;
     }
 
-    private void BuildIsland()
+private void BuildIsland()
     {
-        // Mar, praia e terreno.
-        var sea = MeshFactory.Box("Sea", new Vector3(0f, -1.5f, 0f),
-            new Vector3(900f, 1f, 900f), new Color(0.15f, 0.45f, 0.75f));
-        sea.layer = LayerMask.NameToLayer("Ground");
-        var sand = MeshFactory.Box("Sand", new Vector3(0f, -0.6f, 0f),
-            new Vector3(430f, 1f, 430f), new Color(0.85f, 0.78f, 0.55f));
-        sand.layer = LayerMask.NameToLayer("Ground");
-        var ground = MeshFactory.Box("Ground", new Vector3(0f, -0.5f, 0f),
-            new Vector3(400f, 1f, 400f), new Color(0.35f, 0.65f, 0.3f));
-        ground.layer = LayerMask.NameToLayer("Ground");
+        // Ilha completa com modelos 3D reais (MapBuilder): terreno, estradas,
+        // casas, galpões com interior, torre, árvores, pedras, caixas.
+        _lootPoints.AddRange(MapBuilder.Build(_rng));
 
-        // Colinas baixas nas bordas (visual).
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * Mathf.PI * 2f / 8f + 0.4f;
-            Vector3 p = new Vector3(Mathf.Cos(a) * 175f, 0f, Mathf.Sin(a) * 175f);
-            var hill = MeshFactory.Sphere("Hill", p, 1f, new Color(0.3f, 0.58f, 0.28f));
-            hill.transform.localScale = new Vector3(45f, 9f, 45f);
-        }
-
-        // POIs: casas.
-        Vector3[] houses =
-        {
-            new Vector3(-120f, 0f, -100f), new Vector3(-110f, 0f, -85f),
-            new Vector3(100f, 0f, 110f), new Vector3(115f, 0f, 95f),
-            new Vector3(-30f, 0f, 120f), new Vector3(30f, 0f, -120f),
-            new Vector3(120f, 0f, -60f), new Vector3(-140f, 0f, 60f),
-            new Vector3(0f, 0f, 0f), new Vector3(60f, 0f, 40f)
-        };
-        Color[] walls = { new Color(0.9f, 0.85f, 0.75f), new Color(0.75f, 0.8f, 0.9f),
-            new Color(0.9f, 0.75f, 0.65f) };
-        Color[] roofs = { new Color(0.75f, 0.3f, 0.2f), new Color(0.25f, 0.35f, 0.6f),
-            new Color(0.3f, 0.55f, 0.3f) };
-        for (int i = 0; i < houses.Length; i++)
-        {
-            var h = MeshFactory.BuildHouse(houses[i], i * 37f,
-                walls[i % walls.Length], roofs[i % roofs.Length]);
-            h.layer = LayerMask.NameToLayer("Obstacle");
-            foreach (Transform c in h.GetComponentsInChildren<Transform>())
-                c.gameObject.layer = LayerMask.NameToLayer("Obstacle");
-        }
-
-        // Árvores, pedras e caixas.
-        for (int i = 0; i < 45; i++)
-        {
-            Vector3 p = RandomPoint(190f);
-            MeshFactory.BuildTree(p, _rng);
-        }
-        for (int i = 0; i < 25; i++)
-        {
-            Vector3 p = RandomPoint(190f);
-            MeshFactory.BuildRock(p, _rng);
-        }
-        for (int i = 0; i < 20; i++)
-        {
-            Vector3 p = RandomPoint(180f);
-            var crate = MeshFactory.Box("Crate", p + Vector3.up * 0.5f,
-                new Vector3(1.2f, 1.2f, 1.2f), new Color(0.65f, 0.5f, 0.3f),
-                null, true);
-            crate.layer = LayerMask.NameToLayer("Obstacle");
-        }
-
-        // Pontos de loot (~60, perto dos POIs e espalhados).
-        var lootPoints = new List<Vector3>();
-        for (int i = 0; i < 60; i++)
-        {
-            Vector3 p;
-            if (i < 30 && houses.Length > 0)
-            {
-                Vector3 h = houses[_rng.Next(houses.Length)];
-                p = h + new Vector3((float)(_rng.NextDouble() * 16 - 8), 0f,
-                    (float)(_rng.NextDouble() * 16 - 8));
-            }
-            else
-            {
-                p = RandomPoint(185f);
-            }
-            p.y = 0f;
-            lootPoints.Add(p);
-        }
-        _lootPoints.AddRange(lootPoints);
-
-        // Avião (cruza a ilha durante a queda).
+                // Avião (cruza a ilha durante a queda).
         _plane = new GameObject("Plane");
         MeshFactory.Box("Fuselage", Vector3.zero, new Vector3(3f, 3f, 18f),
             new Color(0.85f, 0.85f, 0.88f), _plane.transform);
@@ -185,37 +118,74 @@ public class GameBootstrap : MonoBehaviour
 
     private void BuildFighters()
     {
-        Vector3 planeStart = new Vector3(-250f, 120f, -100f);
+        // Seleção do lobby (persistida): gênero e cor da camisa do jogador.
+        bool female = PlayerPrefs.GetInt("UZ_Female", 0) == 1;
+        Color shirtColor = ShirtFromPrefs();
         for (int i = 0; i < 24; i++)
         {
             bool isHuman = i == 0;
             string name = isHuman ? "Você" : BotNames[i - 1];
             var go = new GameObject("Fighter_" + name);
-            go.transform.position = planeStart + new Vector3(i * 0.5f, 0f, 0f);
             var fighter = go.AddComponent<Fighter>();
             Color shirt = isHuman
-                ? new Color(1f, 0.65f, 0f)
+                ? shirtColor
                 : ShirtColors[i % ShirtColors.Length];
+            bool botFemale = _rng.Next(2) == 0;
             fighter.Setup(_game, name, isHuman, shirt,
-                new Color(0.2f, 0.25f, 0.35f));
+                new Color(0.2f, 0.25f, 0.35f), isHuman ? female : botFemale);
             _game.RegisterFighter(fighter);
             if (isHuman)
             {
                 _player = fighter;
                 _playerCtrl = go.AddComponent<PlayerController>();
+                // Prévia do lobby: jogador parado num pedestal, de frente
+                // para a câmera do lobby (reposicionado no início da partida).
+                go.transform.position = new Vector3(5f, 0f, 8f);
+                go.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             }
             else
             {
                 var ai = go.AddComponent<BotAI>();
                 ai.Setup(_game, _zone, 1000 + i * 77);
                 _botJumpTimes.Add(1f + (float)_rng.NextDouble() * 5f);
+                // Bots escondidos durante o lobby.
+                go.SetActive(false);
             }
+        }
+        // Câmera do lobby: enquadra o personagem em prévia.
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            cam.transform.position = new Vector3(5f, 2.0f, 2.5f);
+            cam.transform.LookAt(new Vector3(3.2f, 1.2f, 8f));
         }
     }
 
+    private static Color ShirtFromPrefs()
+    {
+        int idx = PlayerPrefs.GetInt("UZ_Shirt", 0);
+        if (idx < 0 || idx >= ShirtColors.Length) idx = 0;
+        return ShirtColors[idx];
+    }
+
+    private bool _planeSetup;
     private void Update()
     {
         if (_game == null) return;
+        if (_game.State == GameManager.MatchState.Dropping && !_planeSetup)
+        {
+            _planeSetup = true;
+            // Início da partida: todos entram no avião e os bots aparecem.
+            Vector3 planeStart = new Vector3(-250f, 120f, -100f);
+            int i = 0;
+            foreach (var f in _game.Fighters)
+            {
+                f.gameObject.SetActive(true);
+                f.transform.position = planeStart + new Vector3(i * 0.5f, 0f, 0f);
+                f.transform.rotation = Quaternion.identity;
+                i++;
+            }
+        }
         if (_game.State == GameManager.MatchState.Dropping)
         {
             // Avião cruza a ilha.
@@ -246,6 +216,16 @@ public class GameBootstrap : MonoBehaviour
                 && _playerCtrl != null)
             {
                 _playerCtrl.FallInput();
+            }
+
+            // Jogador ainda no avião: câmera persegue o avião (antes a
+            // câmera ficava parada na posição do lobby e o jogador nem
+            // aparecia na tela de queda).
+            if (_player != null && _player.State == Fighter.DropState.InPlane
+                && _playerCtrl != null)
+            {
+                _playerCtrl.UpdatePlaneCamera(_plane.transform.position,
+                    _plane.transform.rotation * Vector3.forward);
             }
         }
     }

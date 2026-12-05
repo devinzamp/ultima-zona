@@ -26,6 +26,14 @@ public class HealthSystem : MonoBehaviour
     public void GiveMedkit() { Medkits++; }
     public void GiveBandage() { Bandages++; }
 
+    // Morte instantânea (ex.: RegisterKill): zera a vida direto.
+    public void Kill()
+    {
+        HP = 0;
+        VestDurability = 0;
+        HealingRemaining = 0f;
+    }
+
     // Dano com absorção do colete (30%). Retorna true se morreu.
     public bool TakeDamage(int amount)
     {

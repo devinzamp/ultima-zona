@@ -83,12 +83,21 @@ public class Shooting : MonoBehaviour
                     Random.Range(-spreadDeg, spreadDeg),
                     Random.Range(-spreadDeg, spreadDeg), 0f) * dir;
             }
-            RaycastHit hit;
-            if (Physics.Raycast(origin, d, out hit, Weapon.Range, mask))
+            // CAUSA RAIZ DO TIRO QUE NÃO ACERTAVA NADA: o raio saía da
+            // câmera (7 m atrás do jogador) e o PRIMEIRO colisor no caminho
+            // era o hitbox do próprio atirador — o projétil parava nele
+            // (break) e nunca chegava ao alvo. Agora varre todos os hits
+            // em ordem de distância e ignora o próprio corpo.
+            RaycastHit[] hits = Physics.RaycastAll(origin, d, Weapon.Range, mask);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            bool blocked = false;
+            foreach (RaycastHit hit in hits)
             {
-                DrawTracer(origin, hit.point, Weapon.TracerColor);
                 var f = hit.collider.GetComponentInParent<Fighter>();
-                if (f != null && f != GetComponent<Fighter>() && !f.Health.IsDead)
+                if (f != null && f == GetComponent<Fighter>()) continue;
+                blocked = true;
+                DrawTracer(origin, hit.point, Weapon.TracerColor);
+                if (f != null && !f.Health.IsDead)
                 {
                     hitFighter = f;
                     bool died = f.Health.TakeDamage(Weapon.Damage);
@@ -96,9 +105,9 @@ public class Shooting : MonoBehaviour
                     if (died && _game != null)
                         _game.RegisterKill(GetComponent<Fighter>(), f);
                 }
-                break; // um projétil para no primeiro obstáculo
+                break; // um projétil para no primeiro obstáculo (que não seja eu)
             }
-            else
+            if (!blocked)
             {
                 DrawTracer(origin, origin + d * Weapon.Range, Weapon.TracerColor);
             }

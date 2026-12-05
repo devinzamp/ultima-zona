@@ -34,7 +34,10 @@ Sem servidor: bots com IA que lootam, rotacionam com a zona e lutam.
 
 ## Loop de partida
 
-1. **Lobby** — título, botão INICIAR, melhor colocação salva (PlayerPrefs).
+1. **Lobby** — título, prévia 3D do personagem (gira no pedestal),
+   seleção de modo (Solo; DUO/ESQUADRÃO em breve), personagem
+   (masculino/feminino) e cor da camisa, sliders de sensibilidade e
+   volume, botão INICIAR, melhor colocação salva (PlayerPrefs).
 2. **Queda** — avião cruza a ilha; toque em SALTAR (ou automático aos
    5 s). Paraquedas abre, controle de direção no ar, pouso no ponto
    escolhido.
@@ -50,9 +53,12 @@ Sem servidor: bots com IA que lootam, rotacionam com a zona e lutam.
 ## Mapa — Ilha da Brasa (original, 400 × 400 m)
 
 - Terreno plano verde com colinas baixas, praia ao redor (areia), mar.
-- 6 POIs com loot: **Vila do Porto**, **Fazenda**, **Ruínas**,
-  **Morro Alto**, **Bosque** e **Posto** (nomes originais).
-- Cobertura: casas (caixas + telhado), árvores, pedras, caixas, muros.
+- 7 POIs com loot: **Vila do Porto**, **Fazenda**, **Ruínas**,
+  **Morro Alto**, **Bosque**, **Posto** e **Praça Central** (nomes originais),
+  ligados por estradas.
+- Cobertura: casas 3D (Kenney city-kit-suburban, ~3,5 m), 2 galpões com
+  interior (paredes + porta de 1,4 m + telhado), torre de vigia no Morro
+  Alto, árvores 3D (~3 m), pedras 3D, caixas, muros.
 - Loot espalhado em ~60 pontos + 3 airdrops durante a partida.
 
 ## Armas (originais)
@@ -63,8 +69,13 @@ Sem servidor: bots com IA que lootam, rotacionam com a zona e lutam.
 | Tempestade | Rifle automático | 22 | 0,11 s | 30 | 80 m |
 | Trovão | Escopeta (3 projéteis) | 12 ×3 | 0,9 s | 6 | 25 m |
 | Vespa | SMG | 14 | 0,08 s | 25 | 45 m |
+| Falcão | Sniper (raro) | 80 | 1,2 s | 5 | 120 m |
 
-Munição única (simplificada). Recarga com R / botão.
+Cada arma tem modelo 3D real (Quaternius 50 Low Poly Guns, CC0) preso à
+mão do personagem, normalizado para o comprimento real (rifle ~0,9 m,
+sniper ~1,2 m, pistola ~0,22 m). Mira (ADS): botão direito do mouse ou
+botão MIRA — fecha o FOV (60→42), aproxima a câmera e reduz o
+espalhamento. Munição única (simplificada). Recarga com R / botão.
 
 ## Sistemas
 
@@ -79,25 +90,41 @@ Munição única (simplificada). Recarga com R / botão.
 - **Kill feed**: últimas 4 eliminações ("Você eliminou X").
 - **HUD**: barra de vida, munição/pente, vivos restantes, timer da zona,
   bússola, minimapa (pontos: você, zona, airdrops), botão de cura.
-- **Som**: tudo sintetizado por código (AudioManager gera os clips em
-  runtime): tiro por arma, recarga, hit, pickup, dano, aviso de zona,
-  vitória/derrota. Sem arquivos de áudio externos.
+- **Personagem**: modelo 3D real (Quaternius base character, ~1,82 m) com
+  animações da Universal Animation Library (idle, andar, correr, pular,
+  agachar, mirar, atirar, recarregar, hit, morte). Fallback procedural
+  (primitivas + balanço de braços/pernas) se o FBX não existir.
+- **Som**: OGG CC0 (Kenney) para clique de UI e passos; o resto é
+  sintetizado por código (AudioManager gera os clips em runtime): tiro
+  por arma, recarga, hit, pickup, dano, aviso de zona, vitória/derrota.
+  Não há SFX de tiro dedicado nos packs Kenney baixados (nenhum OGG com
+  "shot"/"laser"/"gun" no nome) — o tiro continua sintetizado.
+- **Teste automatizado**: `AutoTest.cs` + `TestRunner.cs` (menu
+  `UZ Testes/`): com `-autotest`, o jogo abre o lobby, joga, atira,
+  força a zona e gera as telas de vitória/derrota, salvando screenshots
+  em `Tests/screenshots/` (01-lobby … 07-hud). Build Linux para teste
+  na VM (`build-linux.sh`); build iOS continua sendo o artefato do IPA.
 - **Progressão local**: melhor colocação e total de vitórias em PlayerPrefs.
 
 ## Controles
 
 - **Teclado/mouse (teste na VM)**: WASD/setas mover, mouse gira a
-  câmera, botão esquerdo atirar, Espaço pular, C agachar, R recarregar,
-  H curar, Shift correr.
+  câmera, botão esquerdo atirar, botão direito mira (ADS), Espaço pular,
+  C agachar, R recarregar, H curar, Shift correr.
 - **Toque (iOS)**: joystick virtual esquerdo (mover), arrastar lado
-  direito (mirar), botões ATIRAR / PULAR / AGACHAR / RECARREGAR / CURAR.
+  direito (mirar), botões ATIRAR / MIRA / PULAR / AGACHAR / RECARREGAR /
+  CURAR.
 - Landscape, iOS 13+, IL2CPP.
 
 ## Performance (jogo leve)
 
-- Low-poly procedural: primitivas Unity (cubo, cápsula, esfera, cilindro)
-  + 1 material por cor (shared). Sem texturas, sem sombras em tempo real
-  (blob shadow opcional desligado), sem pós-processamento.
+- Low-poly: modelos 3D CC0 (Quaternius/Kenney) + primitivas Unity para
+  o resto; poucos materiais, texturas comprimidas, sem sombras em tempo
+  real, sem pós-processamento. Só os modelos usados vão para
+  `Assets/Resources/UZ/` (26 MB); a biblioteca completa fica em
+  `Assets/ThirdParty/` (1,5 GB, 32 pacotes) e NÃO é incluída no build —
+  atenção no push: decidir se `ThirdParty/` entra no repo (LFS) ou no
+  .gitignore, senão o commit fica gigante.
 - 24 combatentes, ~60 loots, ~150 objetos de cenário. Sem física pesada:
   colisão só com chão (CharacterController) e raycast de tiro.
 - Orçamento: < 60 MB de IPA, < 150 MB de RAM em jogo, 60 fps em iPhone 8+.
@@ -106,16 +133,76 @@ Munição única (simplificada). Recarga com R / botão.
 
 ## Assets — origem e licença
 
-**100% procedural por código.** Nenhum asset externo foi usado:
+Modelos 3D e sons reais, todos **CC0 1.0** (verificação nos `License.txt`
+dentro de cada pacote). Nada do Free Fire ou de qualquer jogo comercial.
+Inventário completo com URLs e medidas em
+`Assets/ThirdParty/SOURCES_AND_MEASUREMENTS.txt`.
 
-- Tentativa de download Kenney (CC0, kenney.nl): o site responde, mas o
-  link de download do zip não é exposto no HTML estático (modal via JS;
-  URL adivinhada `media/pages/assets/nature-kit/<hash>/nature-kit.zip`
-  redireciona para a página do pacote). Download direto falhou em
-  2026-12-05 — registrado, não insistido.
-- Modelos: primitivas Unity montadas por código (MeshFactory).
-- Sons: sintetizados em runtime (AudioManager). Nenhum arquivo de áudio.
-- Nenhum asset do Free Fire ou de qualquer jogo comercial foi usado.
+| Pacote | Fonte | Licença | Uso no jogo |
+|---|---|---|---|
+| 50 Low Poly Guns | quaternius.itch.io/50-lowpoly-guns | CC0 | 5 armas 3D (rifle, SMG, escopeta, sniper, pistola) |
+| Universal Base Characters | quaternius.itch.io/universal-base-characters | CC0 | personagem masculino/feminino (~1,82 m) |
+| Universal Animation Library | quaternius.itch.io/universal-animation-library | CC0 | idle/walk/run/jump/aim/shoot/reload/crouch/hit/death |
+| city-kit-suburban | kenney.nl/assets/city-kit-suburban | CC0 | casas 3D dos POIs |
+| nature-kit | kenney.nl/assets/nature-kit | CC0 | árvores e pedras 3D |
+| impact-sounds / interface-sounds | kenney.nl | CC0 | passos (concreto) e clique de UI (OGG) |
+
+Os demais pacotes baixados (KayKit, Kenney city/commercial/industrial,
+Quaternius downtown/nature/street) ficam na biblioteca `ThirdParty/`
+para uso futuro — não entram no build. Os modelos usados estão copiados
+em `Assets/Resources/UZ/` (Chars, Guns, City, Nature, Audio).
+
+### Escala (verificada, não adivinhada)
+
+Cada fonte tem unidade própria e o FBX declara `UnitScaleFactor`
+diferente (personagem: 100 = metros; armas/prédios: 1.0 = cm). Por isso
+**nada confia na escala de importação**: `AssetRegistry` normaliza todo
+modelo em runtime pelos seus bounds reais (`NormalizeToHeight` /
+`NormalizeToLength`) e alinha o eixo mais longo da arma com +Z
+(`AlignLongestToForward`). Alvos: personagem 1,82 m; rifle 0,9 m;
+sniper 1,2 m; pistola 0,22 m; casas 3,5 m; árvores ~3 m; pedras ~1,5 m.
+
+## Causa raiz da tela rosa (v1) e correção
+
+Sintoma: jogo travado numa tela magenta fullscreen, sem lobby.
+Causa raiz (confirmada por leitura do código): o projeto usa Built-in RP
+e **todos** os materiais 3D eram criados em runtime com
+`Shader.Find("Standard")` (`MeshFactory.cs`). O shader Standard não era
+referenciado por nenhum material asset, então o Unity o removia do build
+(shader stripping); no player, `Shader.Find` retornava null → material
+com shader de erro = magenta em tudo. O bootstrap abortava antes de
+montar a UI (por isso não aparecia lobby). Agravantes: câmera com clear
+`Skybox` sem skybox material e ambiente `Skybox`.
+
+Correção aplicada:
+- `MeshFactory.cs`: cadeia de fallback de shader (`Standard` →
+  `Mobile/Diffuse` → `Unlit/Color` → `Legacy Shaders/Diffuse` →
+  `VertexLit`) + log de erro se todos falharem; nenhum material fica sem
+  shader.
+- `BuildScript.cs`: `EnsureShadersIncluded()` por reflection (o
+  `GraphicsSettings.alwaysIncludedShaders` não existe no CoreModule —
+  `CS0117` confirmado) + `BuildLinux()`.
+- `GameBootstrap.cs`: câmera com `clearFlags = SolidColor` (azul-céu),
+  ambiente `Trilight`, `skybox = null`.
+- `Assets/Editor/DiagShaders.cs` (temporário): diagnostica `Shader.Find`
+  no editor e cria `Assets/Materials/StandardRef.mat` (material asset que
+  força a inclusão do Standard no build).
+- `Assets/Scripts/AutoTest.cs` + `Assets/Editor/TestRunner.cs`: teste
+  automatizado com screenshots (`Tests/screenshots/`) — a verificação
+  visual é obrigatória antes de entregar (nenhuma screenshot pode ter
+  magenta).
+
+## Bugs da v1 corrigidos nesta versão
+
+- **Tela rosa**: ver seção acima.
+- **`Fighter.Tick()` nunca era chamado** (ninguém chamava o método):
+  `Shooting.Tick` (cooldown/recarga) e `Health.TickHeal` (cura) nunca
+  avançavam — após a primeira recarga o jogador não atirava mais. Agora
+  o próprio `Fighter` se atualiza em `Update()`.
+- **Sem lobby**: lobby completo (ver Loop de partida, item 1).
+- **Sem modelo 3D**: personagem, armas, casas, árvores e pedras 3D
+  (ver Assets).
+- **Sem ADS**: mira com botão direito / botão MIRA (FOV 60→42).
 - Nota de build: o `Packages/manifest.json` inclui
   `com.unity.modules.physics` (3D) — o Nave Suspeita não tinha, e sem ele
   o build falha com `error CS1069: CharacterController/Collider ... Enable

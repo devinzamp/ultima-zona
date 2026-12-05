@@ -12,3 +12,7 @@ validation/
 *.userprefs
 # build/ios É commitado de propósito: o runner só roda xcodebuild.
 # Não ignorar build/.
+# Build Linux de teste + capturas do AutoTest (não vão para o repo).
+build/linux/
+Tests/
+mono_crash.mem.*

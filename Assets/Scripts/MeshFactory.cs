@@ -7,14 +7,39 @@ public static class MeshFactory
     private static System.Collections.Generic.Dictionary<Color, Material> _mats =
         new System.Collections.Generic.Dictionary<Color, Material>();
 
+    // CAUSA RAIZ DA TELA ROSA (v1, iOS): Shader.Find("Standard") retornava
+    // null no player — o shader Standard não é referenciado por nenhum
+    // material asset do projeto, então o Unity o remove do build (shader
+    // stripping). new Material(null) renderiza com o shader de erro = MAGENTA
+    // em tudo, e o bootstrap abortava antes de montar a UI (sem lobby).
+    // Correção em 3 camadas:
+    //  1) BuildScript.BuildIOS() inclui o shader Standard (e fallbacks) em
+    //     GraphicsSettings.alwaysIncludedShaders antes de compilar.
+    //  2) Aqui, cadeia de fallback — nunca criar material sem shader.
+    //  3) Câmera com SolidColor + ambiente Trilight (sem skybox).
+    public static Shader StandardShader()
+    {
+        string[] names = { "Standard", "Mobile/Diffuse", "Unlit/Color",
+            "Legacy Shaders/Diffuse", "Legacy Shaders/VertexLit" };
+        foreach (string n in names)
+        {
+            Shader s = Shader.Find(n);
+            if (s != null) return s;
+        }
+        Debug.LogError("[MeshFactory] NENHUM shader encontrado! " +
+            "Verifique GraphicsSettings.alwaysIncludedShaders.");
+        return null;
+    }
+
     public static Material Mat(Color c)
     {
         Material m;
         if (!_mats.TryGetValue(c, out m))
         {
-            m = new Material(Shader.Find("Standard"));
+            m = new Material(StandardShader());
             m.color = c;
-            m.SetFloat("_Glossiness", 0.15f);
+            if (m.shader != null && m.shader.name == "Standard")
+                m.SetFloat("_Glossiness", 0.15f);
             _mats[c] = m;
         }
         return m;
@@ -25,16 +50,19 @@ public static class MeshFactory
         Material m;
         if (!_mats.TryGetValue(new Color(c.r, c.g, c.b, alpha), out m))
         {
-            m = new Material(Shader.Find("Standard"));
+            m = new Material(StandardShader());
             Color col = c; col.a = alpha;
             m.color = col;
-            m.SetFloat("_Mode", 3f); // Transparent
-            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            m.SetInt("_ZWrite", 0);
-            m.DisableKeyword("_ALPHATEST_ON");
-            m.EnableKeyword("_ALPHABLEND_ON");
-            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            if (m.shader != null && m.shader.name == "Standard")
+            {
+                m.SetFloat("_Mode", 3f); // Transparent
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.EnableKeyword("_ALPHABLEND_ON");
+                m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            }
             m.renderQueue = 3000;
             _mats[new Color(c.r, c.g, c.b, alpha)] = m;
         }

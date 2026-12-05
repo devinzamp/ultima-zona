@@ -1,13 +1,17 @@
 using UnityEngine;
 
-// Todos os sons são sintetizados em runtime (sem arquivos de áudio):
-// cada clip é um buffer PCM gerado por código (ruído, senos e envelopes).
+// Sons: OGG CC0 (Kenney) quando existem em Resources/UZ/Audio;
+// o resto é sintetizado em runtime (buffer PCM gerado por código).
+// Não há SFX de tiro dedicado nos packs Kenney — o tiro continua
+// sintetizado (ver DESIGN.md).
 public class AudioManager : MonoBehaviour
 {
     public static AudioManager Instance;
 
     private AudioSource _sfx;
     private AudioSource _ui;
+    private AudioClip _clickOgg;
+    private AudioClip _stepOgg;
 
     private void Awake()
     {
@@ -16,6 +20,9 @@ public class AudioManager : MonoBehaviour
         _sfx.volume = 0.6f;
         _ui = gameObject.AddComponent<AudioSource>();
         _ui.volume = 0.8f;
+        AudioListener.volume = PlayerPrefs.GetFloat("UZ_Vol", 0.8f);
+        _clickOgg = Resources.Load<AudioClip>(AssetRegistry.SndClick);
+        _stepOgg = Resources.Load<AudioClip>(AssetRegistry.SndStepConcrete);
     }
 
     // Gera um clip: freq inicial -> freq final (Hz), duração, volume, tipo.
@@ -63,7 +70,18 @@ public class AudioManager : MonoBehaviour
     public void Hurt() { Play(Synth(220f, 90f, 0.18f, 0.8f, 2)); }
     public void Heal() { Play(Synth(400f, 800f, 0.25f, 0.5f, 0)); }
     public void ZoneWarn() { Play(Synth(880f, 440f, 0.4f, 0.7f, 0)); }
-    public void Click() { Play(Synth(900f, 700f, 0.05f, 0.5f, 0)); }
+    public void Click()
+    {
+        if (_clickOgg != null) { _ui.PlayOneShot(_clickOgg, 0.7f); return; }
+        Play(Synth(900f, 700f, 0.05f, 0.5f, 0));
+    }
+
+    // Passo do jogador (OGG Kenney; fallback: clique curto sintetizado).
+    public void Step()
+    {
+        if (_stepOgg != null) { _sfx.PlayOneShot(_stepOgg, 0.35f); return; }
+        Play(Synth(300f, 150f, 0.05f, 0.25f, 1));
+    }
 
     public void Win()
     {

@@ -13,6 +13,18 @@ public class UIManager : MonoBehaviour
 
     private Canvas _canvas;
     private GameObject _lobbyPanel;
+    private Button[] _modeButtons;
+    private Button[] _charButtons;
+    private Button[] _shirtButtons;
+    private Text _lobbyHintText;
+    private Text _sensValueText;
+    private Text _volValueText;
+    private static readonly Color[] ShirtPalette =
+    {
+        new Color(0.9f, 0.3f, 0.25f), new Color(0.25f, 0.5f, 0.9f),
+        new Color(0.3f, 0.8f, 0.35f), new Color(0.9f, 0.65f, 0.2f),
+        new Color(0.7f, 0.35f, 0.85f), new Color(0.2f, 0.75f, 0.75f)
+    };
     private GameObject _hudPanel;
     private GameObject _endPanel;
     private GameObject _dropPanel;
@@ -68,7 +80,8 @@ public class UIManager : MonoBehaviour
     }
 
     private Text MakeText(GameObject parent, string name, string content,
-        int size, Color c, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos)
+        int size, Color c, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos,
+        float width = 400f, TextAnchor align = TextAnchor.MiddleLeft)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent.transform, false);
@@ -77,18 +90,24 @@ public class UIManager : MonoBehaviour
         t.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
         t.fontSize = size;
         t.color = c;
-        t.alignment = TextAnchor.MiddleLeft;
+        t.alignment = align;
+        // CORREÇÃO TEXTO CORTADO: o padrão do Text é Wrap + Truncate — um
+        // título maior que o rect quebrava em 2 linhas e a 2ª era cortada
+        // ("ÚLTIMA ZONA" virava só "ÚLTIMA"). Com Overflow o texto
+        // renderiza inteiro além do rect.
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = anchorMin;
         rt.anchorMax = anchorMax;
         rt.anchoredPosition = pos;
-        rt.sizeDelta = new Vector2(400f, size + 10f);
+        rt.sizeDelta = new Vector2(width, size + 10f);
         return t;
     }
 
     private Button MakeButton(GameObject parent, string name, string label,
         Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size,
-        Color bg)
+        Color bg, int fontSize = 22)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent.transform, false);
@@ -105,9 +124,13 @@ public class UIManager : MonoBehaviour
         var txt = txtGo.AddComponent<Text>();
         txt.text = label;
         txt.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-        txt.fontSize = 22;
+        txt.fontSize = fontSize;
         txt.color = Color.white;
         txt.alignment = TextAnchor.MiddleCenter;
+        // Botões com rótulo longo (ESQUADRÃO, RECARREGAR) quebravam o
+        // texto em 2 linhas; com Overflow o rótulo fica numa linha só.
+        txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+        txt.verticalOverflow = VerticalWrapMode.Overflow;
         var trt = txtGo.GetComponent<RectTransform>();
         trt.anchorMin = Vector2.zero;
         trt.anchorMax = Vector2.one;
@@ -130,24 +153,242 @@ public class UIManager : MonoBehaviour
 
     private void BuildLobby()
     {
-        _lobbyPanel = Panel("Lobby", new Color(0.04f, 0.08f, 0.05f, 0.95f));
+        // Painel semi-transparente: o personagem em prévia (3D) aparece
+        // à direita da tela, atrás da UI.
+        _lobbyPanel = Panel("Lobby", new Color(0.04f, 0.08f, 0.05f, 0.55f));
         MakeText(_lobbyPanel, "Title", "ÚLTIMA ZONA", 64,
             new Color(1f, 0.65f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-200f, 120f));
+            new Vector2(-100f, 150f), 700f, TextAnchor.MiddleCenter);
         MakeText(_lobbyPanel, "Sub", "24 combatentes. 1 sobrevivente. Zona que não perdoa.",
             22, Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-200f, 60f));
+            new Vector2(-100f, 105f), 700f, TextAnchor.MiddleCenter);
         _lobbyBestText = MakeText(_lobbyPanel, "Best", "", 20,
             new Color(0.8f, 0.9f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-200f, 20f));
+            new Vector2(-100f, 70f), 700f, TextAnchor.MiddleCenter);
+
+        // Modo de jogo (só Solo por enquanto).
+        MakeText(_lobbyPanel, "ModeLabel", "MODO", 18, Color.white,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, 20f));
+        _modeButtons = new Button[3];
+        string[] modes = { "SOLO", "DUO", "ESQUADRÃO" };
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            // ESQUADRÃO é mais largo e com fonte menor (antes saía "ESQUADR").
+            float w = i == 2 ? 140f : 110f;
+            int fs = i == 2 ? 18 : 22;
+            var b = MakeButton(_lobbyPanel, "Mode" + i, modes[i],
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-240f + i * 120f, 20f), new Vector2(w, 44f),
+                new Color(0.3f, 0.3f, 0.3f, 0.9f), fs);
+            b.onClick.AddListener(() => OnModeSelected(idx));
+            _modeButtons[i] = b;
+        }
+
+        // Personagem (masculino/feminino) + cor da camisa.
+        MakeText(_lobbyPanel, "CharLabel", "PERSONAGEM", 18, Color.white,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -40f));
+        _charButtons = new Button[2];
+        string[] chars = { "MASCULINO", "FEMININO" };
+        for (int i = 0; i < 2; i++)
+        {
+            int idx = i;
+            var b = MakeButton(_lobbyPanel, "Char" + i, chars[i],
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-240f + i * 150f, -40f), new Vector2(140f, 44f),
+                new Color(0.3f, 0.3f, 0.3f, 0.9f));
+            b.onClick.AddListener(() => OnCharSelected(idx));
+            _charButtons[i] = b;
+        }
+        MakeText(_lobbyPanel, "ShirtLabel", "CAMISA", 18, Color.white,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -95f));
+        _shirtButtons = new Button[ShirtPalette.Length];
+        for (int i = 0; i < ShirtPalette.Length; i++)
+        {
+            int idx = i;
+            var b = MakeButton(_lobbyPanel, "Shirt" + i, "",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-250f + i * 44f, -95f), new Vector2(36f, 36f),
+                ShirtPalette[i]);
+            b.onClick.AddListener(() => OnShirtSelected(idx));
+            _shirtButtons[i] = b;
+        }
+
+        // Sensibilidade e volume.
+        MakeText(_lobbyPanel, "SensLabel", "SENSIBILIDADE", 18, Color.white,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -150f));
+        float sens = PlayerPrefs.GetFloat("UZ_Sens", 2.5f);
+        var sensSlider = MakeSlider(_lobbyPanel, "SensSlider",
+            new Vector2(-160f, -150f), 220f, 0.5f, 4f, sens);
+        sensSlider.onValueChanged.AddListener(OnSensChanged);
+        _sensValueText = MakeText(_lobbyPanel, "SensVal", sens.ToString("0.0"), 18,
+            Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-30f, -150f));
+        MakeText(_lobbyPanel, "VolLabel", "VOLUME", 18, Color.white,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -195f));
+        float vol = PlayerPrefs.GetFloat("UZ_Vol", 0.8f);
+        var volSlider = MakeSlider(_lobbyPanel, "VolSlider",
+            new Vector2(-160f, -195f), 220f, 0f, 1f, vol);
+        volSlider.onValueChanged.AddListener(OnVolChanged);
+        _volValueText = MakeText(_lobbyPanel, "VolVal", Mathf.RoundToInt(vol * 100) + "%", 18,
+            Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-30f, -195f));
+
         var btn = MakeButton(_lobbyPanel, "StartBtn", "INICIAR PARTIDA",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -60f), new Vector2(320f, 70f), new Color(0.9f, 0.45f, 0f));
+            new Vector2(0f, -270f), new Vector2(320f, 70f), new Color(0.9f, 0.45f, 0f));
         btn.onClick.AddListener(OnStartClicked);
-        MakeText(_lobbyPanel, "Hint",
-            "WASD mover | Mouse mirar | Clique atirar | Espaço pular | C agachar | R recarregar | H curar",
-            16, new Color(0.7f, 0.7f, 0.7f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(-200f, -140f));
+        _lobbyHintText = MakeText(_lobbyPanel, "Hint",
+            "WASD mover | Mouse mirar | Clique atirar | Botão direito mira | Espaço pular | C agachar | R recarregar | H curar",
+            15, new Color(0.75f, 0.75f, 0.75f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(-100f, -330f),
+            1100f, TextAnchor.MiddleCenter);
+        RefreshLobbySelections();
+    }
+
+    private void RefreshLobbySelections()
+    {
+        int female = PlayerPrefs.GetInt("UZ_Female", 0);
+        int shirt = PlayerPrefs.GetInt("UZ_Shirt", 0);
+        Color sel = new Color(0.9f, 0.45f, 0f, 0.95f);
+        Color dim = new Color(0.3f, 0.3f, 0.3f, 0.9f);
+        if (_modeButtons != null)
+        {
+            _modeButtons[0].GetComponent<Image>().color = sel;
+            for (int i = 1; i < 3; i++) _modeButtons[i].GetComponent<Image>().color = dim;
+        }
+        if (_charButtons != null)
+        {
+            for (int i = 0; i < 2; i++)
+                _charButtons[i].GetComponent<Image>().color = i == female ? sel : dim;
+        }
+        if (_shirtButtons != null)
+        {
+            for (int i = 0; i < _shirtButtons.Length; i++)
+            {
+                var t = _shirtButtons[i].GetComponentInChildren<Text>();
+                if (t != null) t.text = i == shirt ? "✓" : "";
+            }
+        }
+    }
+
+    private void OnModeSelected(int idx)
+    {
+        if (idx != 0 && _lobbyHintText != null)
+            _lobbyHintText.text = "DUO e ESQUADRÃO em breve — jogando no modo Solo.";
+        RefreshLobbySelections();
+        if (AudioManager.Instance != null) AudioManager.Instance.Click();
+    }
+
+    private void OnCharSelected(int idx)
+    {
+        PlayerPrefs.SetInt("UZ_Female", idx);
+        PlayerPrefs.Save();
+        RefreshLobbySelections();
+        RebuildPlayerPreview();
+        if (AudioManager.Instance != null) AudioManager.Instance.Click();
+    }
+
+    private void OnShirtSelected(int idx)
+    {
+        PlayerPrefs.SetInt("UZ_Shirt", idx);
+        PlayerPrefs.Save();
+        RefreshLobbySelections();
+        RebuildPlayerPreview();
+        if (AudioManager.Instance != null) AudioManager.Instance.Click();
+    }
+
+    private void RebuildPlayerPreview()
+    {
+        if (_game == null || _game.Player == null || _game.Player.Rig == null) return;
+        bool female = PlayerPrefs.GetInt("UZ_Female", 0) == 1;
+        int shirt = PlayerPrefs.GetInt("UZ_Shirt", 0);
+        if (shirt < 0 || shirt >= ShirtPalette.Length) shirt = 0;
+        _game.Player.Rig.Rebuild(female, ShirtPalette[shirt]);
+    }
+
+    private void OnSensChanged(float v)
+    {
+        PlayerPrefs.SetFloat("UZ_Sens", v);
+        PlayerPrefs.Save();
+        if (_sensValueText != null) _sensValueText.text = v.ToString("0.0");
+        if (_game != null && _game.Player != null)
+        {
+            var pc = _game.Player.GetComponent<PlayerController>();
+            if (pc != null) pc.MouseSensitivity = v;
+        }
+    }
+
+    private void OnVolChanged(float v)
+    {
+        PlayerPrefs.SetFloat("UZ_Vol", v);
+        PlayerPrefs.Save();
+        if (_volValueText != null) _volValueText.text = Mathf.RoundToInt(v * 100) + "%";
+        AudioListener.volume = v;
+    }
+
+    // Slider construído por código (fundo + fill + handle).
+    private Slider MakeSlider(GameObject parent, string name, Vector2 pos,
+        float width, float min, float max, float value)
+    {
+        var root = new GameObject(name);
+        root.transform.SetParent(parent.transform, false);
+        var rt = root.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = new Vector2(width, 24f);
+        var slider = root.AddComponent<Slider>();
+        slider.minValue = min;
+        slider.maxValue = max;
+        slider.value = value;
+
+        var bg = new GameObject("Background");
+        bg.transform.SetParent(root.transform, false);
+        var bgImg = bg.AddComponent<Image>();
+        bgImg.color = new Color(0f, 0f, 0f, 0.5f);
+        var bgRt = bg.GetComponent<RectTransform>();
+        bgRt.anchorMin = Vector2.zero;
+        bgRt.anchorMax = Vector2.one;
+        bgRt.sizeDelta = Vector2.zero;
+
+        var fillArea = new GameObject("Fill Area");
+        fillArea.transform.SetParent(root.transform, false);
+        var faRt = fillArea.AddComponent<RectTransform>();
+        faRt.anchorMin = new Vector2(0f, 0.25f);
+        faRt.anchorMax = new Vector2(1f, 0.75f);
+        faRt.offsetMin = new Vector2(10f, 0f);
+        faRt.offsetMax = new Vector2(-10f, 0f);
+        var fill = new GameObject("Fill");
+        fill.transform.SetParent(fillArea.transform, false);
+        var fillImg = fill.AddComponent<Image>();
+        fillImg.color = new Color(0.9f, 0.45f, 0f);
+        var fRt = fill.GetComponent<RectTransform>();
+        fRt.anchorMin = new Vector2(0f, 0f);
+        fRt.anchorMax = new Vector2(0f, 1f);
+        fRt.anchoredPosition = Vector2.zero;
+        fRt.sizeDelta = Vector2.zero;
+
+        var handleArea = new GameObject("Handle Slide Area");
+        handleArea.transform.SetParent(root.transform, false);
+        var haRt = handleArea.AddComponent<RectTransform>();
+        haRt.anchorMin = Vector2.zero;
+        haRt.anchorMax = Vector2.one;
+        haRt.offsetMin = new Vector2(10f, 0f);
+        haRt.offsetMax = new Vector2(-10f, 0f);
+        var handle = new GameObject("Handle");
+        handle.transform.SetParent(handleArea.transform, false);
+        var hImg = handle.AddComponent<Image>();
+        hImg.color = Color.white;
+        var hRt = handle.GetComponent<RectTransform>();
+        hRt.anchorMin = new Vector2(0f, 0.5f);
+        hRt.anchorMax = new Vector2(0f, 0.5f);
+        hRt.sizeDelta = new Vector2(20f, 20f);
+
+        slider.fillRect = fRt;
+        slider.handleRect = hRt;
+        slider.targetGraphic = hImg;
+        return slider;
     }
 
     private void BuildHUD()
@@ -183,8 +424,12 @@ public class UIManager : MonoBehaviour
         _killFeedText = MakeText(_hudPanel, "KillFeed", "", 16,
             new Color(1f, 0.9f, 0.6f), new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(20f, -100f));
+        // Munição: acima do bloco de botões da direita. Antes ficava em
+        // (-160, 130) e o nome da arma ("Tempestade") era coberto pelo
+        // botão PULAR — parecia um texto "Tempo..." solto na tela.
         _ammoText = MakeText(_hudPanel, "Ammo", "-- / --", 26, Color.white,
-            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-160f, 130f));
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-180f, 400f),
+            320f, TextAnchor.MiddleRight);
 
         BuildMinimap();
         BuildTouchControls();
@@ -195,7 +440,11 @@ public class UIManager : MonoBehaviour
         var go = new GameObject("Minimap");
         go.transform.SetParent(_hudPanel.transform, false);
         var img = go.AddComponent<Image>();
-        img.color = new Color(0.05f, 0.15f, 0.08f, 0.7f);
+        // Desenho da ilha (grama + borda de praia): antes o minimapa era
+        // só um quadrado escuro — os dots e o círculo da zona flutuavam
+        // sem referência de mapa.
+        img.sprite = IslandSprite();
+        img.color = new Color(1f, 1f, 1f, 0.85f);
         _mapPanel = go.GetComponent<RectTransform>();
         _mapPanel.anchorMin = new Vector2(1f, 1f);
         _mapPanel.anchorMax = new Vector2(1f, 1f);
@@ -229,6 +478,29 @@ public class UIManager : MonoBehaviour
         rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.sizeDelta = new Vector2(size, size);
         return img;
+    }
+
+    // Sprite da ilha para o fundo do minimapa: grama com manchas e
+    // borda de areia (o painel 150x150 cobre exatamente a ilha 400x400).
+    private Sprite IslandSprite()
+    {
+        int s = 128;
+        var tex = new Texture2D(s, s, TextureFormat.ARGB32, false);
+        Color grass = new Color(0.35f, 0.65f, 0.3f);
+        Color grassDark = new Color(0.28f, 0.55f, 0.26f);
+        Color sand = new Color(0.85f, 0.78f, 0.55f);
+        var rng = new System.Random(1234);
+        for (int x = 0; x < s; x++)
+        {
+            for (int y = 0; y < s; y++)
+            {
+                int edge = Mathf.Min(Mathf.Min(x, s - 1 - x), Mathf.Min(y, s - 1 - y));
+                Color c = edge < 4 ? sand : (rng.Next(100) < 12 ? grassDark : grass);
+                tex.SetPixel(x, y, c);
+            }
+        }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0f, 0f, s, s), new Vector2(0.5f, 0.5f));
     }
 
     // Sprite de anel branco (borda de círculo) gerado por código.
@@ -296,7 +568,7 @@ public class UIManager : MonoBehaviour
 
         var crouchBtn = MakeButton(_hudPanel, "CrouchBtn", "AGACHAR",
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-110f, 250f),
-            new Vector2(90f, 60f), new Color(0.5f, 0.5f, 0.5f, 0.85f));
+            new Vector2(120f, 60f), new Color(0.5f, 0.5f, 0.5f, 0.85f), 20);
         crouchBtn.onClick.AddListener(() =>
         {
             if (_player != null) _player.SetCrouch(!_player.Crouching);
@@ -304,7 +576,7 @@ public class UIManager : MonoBehaviour
 
         var reloadBtn = MakeButton(_hudPanel, "ReloadBtn", "RECARREGAR",
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-240f, 200f),
-            new Vector2(110f, 60f), new Color(0.5f, 0.5f, 0.5f, 0.85f));
+            new Vector2(150f, 60f), new Color(0.5f, 0.5f, 0.5f, 0.85f), 20);
         reloadBtn.onClick.AddListener(() =>
         {
             if (_player != null) _player.Shooting.StartReload();
@@ -317,6 +589,14 @@ public class UIManager : MonoBehaviour
         {
             if (_playerCtrl != null) _playerCtrl.TryHeal();
         });
+
+        // Mira (ADS) no toque: segurar aproxima a câmera e reduz o espalhamento.
+        var adsBtn = MakeButton(_hudPanel, "ADSBtn", "MIRA",
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-240f, 300f),
+            new Vector2(90f, 60f), new Color(0.9f, 0.65f, 0.1f, 0.85f));
+        var adsHold = adsBtn.gameObject.AddComponent<HoldButton>();
+        adsHold.OnDown = () => { if (_playerCtrl != null) _playerCtrl.TouchADS = true; };
+        adsHold.OnUp = () => { if (_playerCtrl != null) _playerCtrl.TouchADS = false; };
     }
 
     private void BuildDrop()
@@ -324,7 +604,7 @@ public class UIManager : MonoBehaviour
         _dropPanel = Panel("Drop", new Color(0f, 0f, 0f, 0f));
         MakeText(_dropPanel, "DropHint", "Toque em SALTAR para cair na ilha",
             24, Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-200f, 100f));
+            new Vector2(-100f, 100f), 900f, TextAnchor.MiddleCenter);
         var btn = MakeButton(_dropPanel, "JumpBtn", "SALTAR",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, 0f), new Vector2(260f, 80f), new Color(0.9f, 0.45f, 0f));
@@ -338,7 +618,8 @@ public class UIManager : MonoBehaviour
     {
         _endPanel = Panel("End", new Color(0.04f, 0.04f, 0.08f, 0.95f));
         _endText = MakeText(_endPanel, "EndText", "", 40, Color.white,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, 80f));
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-100f, 80f),
+            900f, TextAnchor.MiddleCenter);
         var btn = MakeButton(_endPanel, "AgainBtn", "JOGAR NOVAMENTE",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, -80f), new Vector2(320f, 70f), new Color(0.9f, 0.45f, 0f));
@@ -348,12 +629,18 @@ public class UIManager : MonoBehaviour
 
     // ---------- Estados ----------
 
-    private void OnStartClicked()
+    // Botão JOGAR do lobby (público para o AutoTest).
+    public void ClickStart()
     {
         if (AudioManager.Instance != null) AudioManager.Instance.Click();
         _game.StartMatch();
         _dropPanel.SetActive(true);
         _lobbyPanel.SetActive(false);
+    }
+
+    private void OnStartClicked()
+    {
+        ClickStart();
     }
 
     public void ShowLobby()
@@ -440,8 +727,8 @@ public class UIManager : MonoBehaviour
         foreach (string line in _game.KillFeed) feed += line + "\n";
         _killFeedText.text = feed;
 
-        // Esconde o painel de salto depois que o jogador pousa.
-        if (_dropPanel.activeSelf && _player.State == Fighter.DropState.Playing)
+        // Esconde o painel de salto depois que o jogador salta ou pousa.
+        if (_dropPanel.activeSelf && _player.State != Fighter.DropState.InPlane)
             _dropPanel.SetActive(false);
 
         // Minimapa (4x por segundo).

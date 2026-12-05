@@ -30,15 +30,21 @@ public class LootSpawner : MonoBehaviour
                 case LootKind.Bandage: c = new Color(1f, 0.6f, 0.6f); break;
                 case LootKind.Vest: c = new Color(0.3f, 0.6f, 1f); break;
             }
-            var box = MeshFactory.Box("LootMesh", Vector3.zero,
-                new Vector3(0.5f, 0.35f, 0.5f), c, transform);
-            box.transform.localPosition = new Vector3(0f, 0.5f, 0f);
-            // Arma: cano para fora da caixa.
-            if (kind == LootKind.Weapon)
+            if (kind == LootKind.Weapon && weapon != null)
             {
-                MeshFactory.Box("Barrel", new Vector3(0f, 0.55f, 0.3f),
-                    new Vector3(0.08f, 0.08f, 0.6f), new Color(0.12f, 0.12f, 0.14f),
-                    transform);
+                // Arma 3D real (Quaternius, CC0) girando sobre uma base.
+                var gun = WeaponView.BuildLootModel(weapon);
+                gun.transform.parent = transform;
+                gun.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+                var glow = MeshFactory.Box("LootGlow", Vector3.zero,
+                    new Vector3(0.5f, 0.08f, 0.5f), c, transform);
+                glow.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+            }
+            else
+            {
+                var box = MeshFactory.Box("LootMesh", Vector3.zero,
+                    new Vector3(0.5f, 0.35f, 0.5f), c, transform);
+                box.transform.localPosition = new Vector3(0f, 0.5f, 0f);
             }
             var col = gameObject.AddComponent<SphereCollider>();
             col.isTrigger = true;

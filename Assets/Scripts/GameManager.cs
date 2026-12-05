@@ -60,6 +60,20 @@ public class GameManager : MonoBehaviour
     public void RegisterKill(Fighter killer, Fighter victim)
     {
         if (State != MatchState.Playing && State != MatchState.Dropping) return;
+        if (victim == null) return;
+        if (!victim.IsAlive)
+        {
+            // A vítima já estava morta (ex.: dano aplicado antes do
+            // registro): ainda assim encerra a partida se for o jogador,
+            // senão a tela de derrota nunca aparece.
+            if (victim.IsHuman) EndMatch(false);
+            return;
+        }
+        // CAUSA RAIZ DA VITÓRIA QUE NÃO APARECIA: Die() só tocava a
+        // animação e desligava componentes — nunca zerava o HP. IsAlive
+        // (= HP > 0) ficava true, AliveCount travava em 24 e o CheckWin
+        // nunca disparava. Agora a morte é real antes de animar.
+        victim.Health.Kill();
         victim.Die();
         string msg = killer.FighterName + " eliminou " + victim.FighterName;
         _killFeed.Insert(0, msg);
@@ -111,6 +125,8 @@ public class GameManager : MonoBehaviour
                 && Player.State == Fighter.DropState.Playing)
             {
                 State = MatchState.Playing;
+                // O último bot pode ter morrido durante a queda: revalida.
+                CheckWin();
             }
             return;
         }
