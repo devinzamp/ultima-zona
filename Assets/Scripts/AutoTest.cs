@@ -1,6 +1,9 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 
 // Teste automatizado end-to-end (rodar o player com -autotest):
@@ -74,6 +77,22 @@ public class AutoTest : MonoBehaviour
         Debug.Log("[AutoTest] shader de materiais no player: " +
             (s != null ? s.name : "NULL — TELA ROSA!"));
 
+        // VERIFICAÇÃO DURA DE INPUT (bug do iPhone): sem EventSystem nenhum
+        // toque/botão funciona no aparelho — e chamar ClickStart() direto
+        // nunca pegaria isso. Se não houver EventSystem, FAIL e aborta.
+        if (EventSystem.current == null)
+        {
+            Debug.LogError("[AutoTest] FAIL: EventSystem.current == null — " +
+                "nenhum toque funciona no iPhone!");
+            Application.Quit();
+            yield break;
+        }
+        Debug.Log("[AutoTest] EventSystem OK: " +
+            EventSystem.current.GetType().Name + " (input module: " +
+            (EventSystem.current.currentInputModule != null
+                ? EventSystem.current.currentInputModule.GetType().Name
+                : "NULL") + ")");
+
         if (_pass == 1)
         {
             // Estado da animação no lobby (diagnóstico do T-pose).
@@ -107,17 +126,73 @@ public class AutoTest : MonoBehaviour
         yield return WaitState(GameManager.MatchState.Playing, 5f);
     }
 
+    // Simula um clique REAL no botão INICIAR PARTIDA pelo mesmo caminho
+    // que um toque no iPhone percorre: PointerEventData -> RaycastAll do
+    // EventSystem (GraphicRaycaster) -> ExecuteEvents.pointerClickHandler
+    // no botão. Chamar _ui.ClickStart() direto NÃO prova que a UI recebe
+    // input — foi assim que o bug "nenhum toque funciona" passou no teste.
+    private IEnumerator ClickStartReal()
+    {
+        Button btn = null;
+        foreach (Button b in FindObjectsOfType<Button>())
+        {
+            Text t = b.GetComponentInChildren<Text>();
+            if (t != null && t.text == "INICIAR PARTIDA") { btn = b; break; }
+        }
+        if (btn == null)
+        {
+            Debug.LogError("[AutoTest] FAIL: botão INICIAR PARTIDA não encontrado.");
+            Application.Quit();
+            yield break;
+        }
+        // 1) Raycast do EventSystem no centro do botão.
+        var eventData = new PointerEventData(EventSystem.current);
+        eventData.position = RectTransformUtility.WorldToScreenPoint(null,
+            btn.GetComponent<RectTransform>().position);
+        var results = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(eventData, results);
+        bool hit = false;
+        foreach (RaycastResult r in results)
+            if (r.gameObject == btn.gameObject) { hit = true; break; }
+        Debug.Log("[AutoTest] clique real: raycast no botão INICIAR PARTIDA = " +
+            (hit ? "HIT (" + results.Count + " hits)" : "MISS"));
+        if (!hit)
+        {
+            Debug.LogError("[AutoTest] FAIL: EventSystem não atingiu o botão " +
+                "INICIAR PARTIDA (GraphicRaycaster/EventSystem quebrado).");
+            Application.Quit();
+            yield break;
+        }
+        // 2) Dispara o clique de verdade (Button.OnPointerClick -> onClick).
+        ExecuteEvents.Execute(btn.gameObject, eventData,
+            ExecuteEvents.pointerClickHandler);
+        yield return null;
+        yield return new WaitForSecondsRealtime(0.5f);
+        Debug.Log("[AutoTest] após clique real: estado=" + _game.State +
+            " (esperado Dropping)");
+        if (_game.State != GameManager.MatchState.Dropping)
+        {
+            Debug.LogError("[AutoTest] FAIL: clique real no INICIAR PARTIDA " +
+                "não iniciou a partida.");
+            Application.Quit();
+            yield break;
+        }
+        Debug.Log("[AutoTest] clique real OK: partida iniciada pelo EventSystem.");
+    }
+
     private IEnumerator RunWinPath()
     {
         // 01 — lobby.
         yield return new WaitForSecondsRealtime(0.5f);
         yield return Shot("01-lobby.png");
 
-        // 02 — aperta JOGAR, salta do avião e cai de paraquedas.
+        // 02 — aperta JOGAR (clique REAL via EventSystem), salta do avião
+        // e cai de paraquedas.
         // Antes a captura era feita com o jogador ainda DENTRO do avião
         // (salto automático só aos 5 s) e a câmera parada no lobby — não
         // se via personagem nem paraquedas. Agora salta na hora.
-        _ui.ClickStart();
+        yield return ClickStartReal();
+        if (_game.State != GameManager.MatchState.Dropping) yield break;
         yield return new WaitForSecondsRealtime(0.5f);
         _player = _game.Player;
         _player.JumpFromPlane();
@@ -197,7 +272,8 @@ public class AutoTest : MonoBehaviour
     private IEnumerator RunLosePath()
     {
         // Sem screenshot de lobby de novo: vai direto à derrota.
-        _ui.ClickStart();
+        yield return ClickStartReal();
+        if (_game.State != GameManager.MatchState.Dropping) yield break;
         yield return new WaitForSecondsRealtime(1f);
         yield return LandPlayer();
         // 06 — derrota: um bot elimina o jogador.

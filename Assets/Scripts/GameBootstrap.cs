@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using System.Collections.Generic;
 
 // Monta a partida inteira por código: ilha, avião, loot, zona, fighters e UI.
@@ -34,6 +35,10 @@ public class GameBootstrap : MonoBehaviour
 
     private void Start()
     {
+        // FIX TOQUE NO IPHONE: sem EventSystem o Unity não despacha nenhum
+        // evento de ponteiro/toque — botões, joystick e sliders ficam mortos
+        // (a cena não tem EventSystem e nada o criava).
+        EnsureEventSystem();
         BuildCamera();
         BuildLights();
         BuildIsland();
@@ -42,6 +47,19 @@ public class GameBootstrap : MonoBehaviour
         _ui.BindPlayer(_player, _playerCtrl);
         // Modo de teste: AutoTest se desliga sozinho sem -autotest.
         gameObject.AddComponent<AutoTest>();
+    }
+
+    private void EnsureEventSystem()
+    {
+        if (FindObjectOfType<EventSystem>() == null)
+        {
+            var es = new GameObject("EventSystem");
+            es.AddComponent<EventSystem>();
+            // StandaloneInputModule processa toque no iOS como ponteiro
+            // (é o que alimenta GraphicRaycaster + Button + HoldButton).
+            es.AddComponent<StandaloneInputModule>();
+            Debug.Log("[Bootstrap] EventSystem criado (não existia na cena).");
+        }
     }
 
     private void BuildCamera()

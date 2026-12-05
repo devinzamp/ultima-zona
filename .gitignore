@@ -16,3 +16,6 @@ validation/
 build/linux/
 Tests/
 mono_crash.mem.*
+
+# IPAs entregues por link (não vão para o repo).
+*.ipa

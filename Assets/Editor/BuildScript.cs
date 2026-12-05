@@ -50,7 +50,7 @@ public static class BuildScript
 
     private static void CommonSettings()
     {
-        PlayerSettings.productName = "Última Zona";
+        PlayerSettings.productName = "UltimaZona";
         PlayerSettings.companyName = "GabrielLab";
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.IL2CPP);
